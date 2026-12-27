@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from PIL import ImageTk, Image
 import pyperclip
+import re
 import threading
 import time
 from pathlib import Path
@@ -234,16 +235,14 @@ class ClipboardBlockerApp:
         return found
 
     def clean_text(self, text):
-        """Remove all blocked items from text."""
-        result = text
-        for item in self.blocked_items:
-            if self.case_sensitive.get():
-                result = result.replace(item, "")
-            else:
-                # Case-insensitive replacement
-                import re
-                result = re.sub(re.escape(item), "", result, flags=re.IGNORECASE)
-        return result
+        """Remove all blocked items, including any that form when others are removed."""
+        flags = 0 if self.case_sensitive.get() else re.IGNORECASE
+        previous = None
+        while text != previous:
+            previous = text
+            for item in self.blocked_items:
+                text = re.sub(re.escape(item), "", text, flags=flags)
+        return text
 
     def monitor_clipboard(self):
         while self.monitoring:
