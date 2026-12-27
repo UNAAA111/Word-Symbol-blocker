@@ -4,6 +4,9 @@ from PIL import ImageTk, Image
 import pyperclip
 import threading
 import time
+from pathlib import Path
+
+LOGO_PATH = Path(__file__).with_name("ulogo.png")
 
 class ClipboardBlockerApp:
     def __init__(self, root):
@@ -25,10 +28,11 @@ class ClipboardBlockerApp:
         title_frame = tk.Frame(self.root, bg="#080707", pady=14)
         title_frame.pack(fill="x")
 
-    # Right side - logo
-        logo = ImageTk.PhotoImage(Image.open(r"G:\python\ulogo.png").resize((80, 80)))
-        tk.Label(title_frame, image=logo, bg="#080707").pack(side="right", padx=50)
-        self.root.logo = logo
+    # Right side - logo (optional)
+        if LOGO_PATH.exists():
+            logo = ImageTk.PhotoImage(Image.open(LOGO_PATH).resize((80, 80)))
+            tk.Label(title_frame, image=logo, bg="#080707").pack(side="right", padx=50)
+            self.root.logo = logo
 
     # Left side - text  
         text_frame = tk.Frame(title_frame, bg="#080707")
