@@ -34,5 +34,31 @@ class StartupTest(AppTest):
         self.assertEqual(self.root.logo.width(), 80)
 
 
+class CleanTextTest(AppTest):
+    def clean(self, text, *blocked, case_sensitive=False):
+        app = word_blocker.ClipboardBlockerApp(self.root)
+        app.blocked_items = list(blocked)
+        app.case_sensitive.set(case_sensitive)
+        return app.clean_text(text)
+
+    def test_removes_words_and_symbols(self):
+        self.assertEqual(self.clean("a;b secret c", ";", "secret"), "ab  c")
+
+    def test_removes_a_word_wrapped_inside_itself(self):
+        self.assertEqual(self.clean("babadd", "bad"), "")
+
+    def test_removes_a_word_joined_by_removing_another(self):
+        self.assertEqual(self.clean("se;cret", "secret", ";"), "")
+
+    def test_ignores_case_by_default(self):
+        self.assertEqual(self.clean("BaBADd x", "bad"), " x")
+
+    def test_case_sensitive_keeps_other_cases(self):
+        self.assertEqual(self.clean("Bad bad", "bad", case_sensitive=True), "Bad ")
+
+    def test_treats_regex_symbols_as_text(self):
+        self.assertEqual(self.clean("a.b*c", ".", "*"), "abc")
+
+
 if __name__ == "__main__":
     unittest.main()
