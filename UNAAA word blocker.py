@@ -3,8 +3,6 @@ from tkinter import ttk, messagebox
 from PIL import ImageTk, Image
 import pyperclip
 import re
-import threading
-import time
 from pathlib import Path
 
 LOGO_PATH = Path(__file__).with_name("ulogo.png")
@@ -19,8 +17,9 @@ class ClipboardBlockerApp:
 
         self.blocked_items = []
         self.monitoring = False
-        self.monitor_thread = None
-        self.last_clipboard = ""
+        self.next_check = None
+        self.last_checked = None
+        self.last_error = ""
 
         self.build_ui()
 
@@ -206,6 +205,7 @@ class ClipboardBlockerApp:
     def toggle_monitoring(self):
         if self.monitoring:
             self.monitoring = False
+            self.root.after_cancel(self.next_check)
             self.toggle_btn.config(text="▶  Start Monitoring", bg="#27ae60", activebackground="#1e8449")
             self.status_var.set("Monitoring: OFF")
             self.status_label.config(fg="#e74c3c")
@@ -219,8 +219,7 @@ class ClipboardBlockerApp:
             self.status_var.set("Monitoring: ON")
             self.status_label.config(fg="#27ae60")
             self.log("Monitoring started — clipboard is being watched.")
-            self.monitor_thread = threading.Thread(target=self.monitor_clipboard, daemon=True)
-            self.monitor_thread.start()
+            self.check_clipboard()
 
     def contains_blocked(self, text):
         """Return list of blocked items found in text."""
@@ -244,22 +243,26 @@ class ClipboardBlockerApp:
                 text = re.sub(re.escape(item), "", text, flags=flags)
         return text
 
-    def monitor_clipboard(self):
-        while self.monitoring:
-            try:
-                current = pyperclip.paste()
-                if current != self.last_clipboard:
-                    self.last_clipboard = current
-                    found = self.contains_blocked(current)
-                    if found:
-                        cleaned = self.clean_text(current)
-                        pyperclip.copy(cleaned)
-                        self.last_clipboard = cleaned
-                        summary = ", ".join(f'"{f}"' for f in found)
-                        self.root.after(0, self.log, f"Blocked and cleaned: {summary}")
-            except Exception:
-                pass
-            time.sleep(0.3)
+    def check_clipboard(self):
+        """Clean the clipboard once, then look again in 0.3 seconds."""
+        try:
+            current = pyperclip.paste()
+            settings = (list(self.blocked_items), self.case_sensitive.get())
+            if (current, settings) != self.last_checked:
+                found = self.contains_blocked(current)
+                if found:
+                    current = self.clean_text(current)
+                    pyperclip.copy(current)
+                    summary = ", ".join(f'"{f}"' for f in found)
+                    self.log(f"Blocked and cleaned: {summary}")
+                self.last_checked = (current, settings)  # only after it worked, so a failure is tried again
+            self.last_error = ""
+        except pyperclip.PyperclipException as e:  # often another app is using the clipboard
+            if str(e) != self.last_error:
+                self.last_error = str(e)
+                self.log(f"Clipboard not available, trying again: {e}")
+        finally:
+            self.next_check = self.root.after(300, self.check_clipboard)
 
 
 if __name__ == "__main__":
