@@ -1,11 +1,14 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 from PIL import ImageTk, Image
+import json
+import os
 import pyperclip
 import re
 from pathlib import Path
 
 LOGO_PATH = Path(__file__).with_name("ulogo.png")
+SETTINGS_PATH = Path(os.environ.get("APPDATA", Path.home())) / "UNAAA Word Blocker" / "settings.json"
 
 class ClipboardBlockerApp:
     def __init__(self, root):
@@ -84,7 +87,7 @@ class ClipboardBlockerApp:
         self.case_sensitive = tk.BooleanVar(value=False)
         tk.Checkbutton(
             add_frame, text="Case sensitive matching",
-            variable=self.case_sensitive,
+            variable=self.case_sensitive, command=self.save_settings,
             font=("Segoe UI", 9),
             bg="#f5f5f5", fg="#555",
             activebackground="#f5f5f5"
@@ -170,6 +173,7 @@ class ClipboardBlockerApp:
         self.log_text.pack(fill="x")
 
         self.log("App started. Add blocked items and press Start.")
+        self.load_settings()
 
     # ── Helpers ────────────────────────────────────────────────
 
@@ -179,6 +183,33 @@ class ClipboardBlockerApp:
         self.log_text.see("end")
         self.log_text.config(state="disabled")
 
+    def load_settings(self):
+        try:
+            saved = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+            items, case_sensitive = [str(i) for i in saved["blocked_items"]], bool(saved["case_sensitive"])
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, KeyError, TypeError):
+            self.log("The saved list could not be read. Starting with an empty one.")
+            return
+        self.case_sensitive.set(case_sensitive)
+        for item in items:
+            self.show_item(item)
+        if items:
+            self.log(f"Loaded {len(items)} saved item(s).")
+
+    def save_settings(self):
+        saved = {"blocked_items": self.blocked_items, "case_sensitive": self.case_sensitive.get()}
+        try:
+            SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+            SETTINGS_PATH.write_text(json.dumps(saved, indent=2), encoding="utf-8")
+        except OSError as e:
+            self.log(f"The list could not be saved: {e}")
+
+    def show_item(self, val):
+        self.blocked_items.append(val)
+        self.listbox.insert("end", repr(val) if len(val) == 1 and val in '\\"\'' else val)
+
     def add_blocked(self):
         val = self.entry_var.get().strip()
         if not val:
@@ -186,9 +217,8 @@ class ClipboardBlockerApp:
         if val in self.blocked_items:
             messagebox.showinfo("Already Added", f'"{val}" is already in the blocked list.')
             return
-        self.blocked_items.append(val)
-        display = repr(val) if len(val) == 1 and val in '\\"\'' else val
-        self.listbox.insert("end", display)
+        self.show_item(val)
+        self.save_settings()
         self.entry_var.set("")
         self.entry.focus()
         self.log(f'Blocked: "{val}"')
@@ -200,6 +230,7 @@ class ClipboardBlockerApp:
         idx = sel[0]
         item = self.blocked_items.pop(idx)
         self.listbox.delete(idx)
+        self.save_settings()
         self.log(f'Removed block: "{item}"')
 
     def toggle_monitoring(self):

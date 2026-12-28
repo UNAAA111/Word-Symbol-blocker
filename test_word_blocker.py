@@ -18,6 +18,12 @@ spec.loader.exec_module(word_blocker)
 class AppTest(unittest.TestCase):
     def setUp(self):
         self.addCleanup(setattr, word_blocker, "LOGO_PATH", word_blocker.LOGO_PATH)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.settings = Path(folder.name) / "new folder" / "settings.json"
+        patch = mock.patch.object(word_blocker, "SETTINGS_PATH", self.settings)
+        patch.start()
+        self.addCleanup(patch.stop)
         self.root = tk.Tk()
         self.root.withdraw()
         self.addCleanup(self.root.destroy)
@@ -61,6 +67,44 @@ class CleanTextTest(AppTest):
 
     def test_treats_regex_symbols_as_text(self):
         self.assertEqual(self.clean("a.b*c", ".", "*"), "abc")
+
+
+class SettingsTest(AppTest):
+    def open_app(self):
+        return word_blocker.ClipboardBlockerApp(self.root)
+
+    def test_first_start_is_empty_and_writes_nothing(self):
+        self.assertEqual(self.open_app().blocked_items, [])
+        self.assertFalse(self.settings.exists())
+
+    def test_list_and_case_setting_survive_a_restart(self):
+        app = self.open_app()
+        for word in ("secret", "\u067e\u0627\u0633", "'"):
+            app.entry_var.set(word)
+            app.add_blocked()
+        app.case_sensitive.set(True)
+        app.save_settings()
+        again = self.open_app()
+        self.assertEqual(again.blocked_items, ["secret", "\u067e\u0627\u0633", "'"])
+        self.assertEqual(again.listbox.get(0, "end"), app.listbox.get(0, "end"))
+        self.assertTrue(again.case_sensitive.get())
+
+    def test_removed_word_stays_removed(self):
+        app = self.open_app()
+        for word in ("one", "two"):
+            app.entry_var.set(word)
+            app.add_blocked()
+        app.listbox.selection_set(0)
+        app.remove_selected()
+        self.assertEqual(self.open_app().blocked_items, ["two"])
+
+    def test_damaged_file_does_not_stop_the_app(self):
+        self.settings.parent.mkdir()
+        for content in ("", "[]", "{}", '{"blocked_items": 5, "case_sensitive": true}'):
+            self.settings.write_text(content)
+            app = self.open_app()
+            self.assertEqual(app.blocked_items, [], content)
+            self.assertIn("could not be read", app.log_text.get("1.0", "end"))
 
 
 class MonitorTest(AppTest):
