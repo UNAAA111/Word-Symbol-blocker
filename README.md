@@ -17,7 +17,7 @@ A lightweight Windows desktop utility that gives you full control over what gets
 
 ## Installation
 ```
-pip install pyperclip pillow
+pip install -r requirements.txt
 ```
 
 ## Run
