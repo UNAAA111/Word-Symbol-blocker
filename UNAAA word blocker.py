@@ -297,13 +297,6 @@ class ClipboardBlockerApp:
 
 
 if __name__ == "__main__":
-    try:
-        import pyperclip
-    except ImportError:
-        import subprocess, sys
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "pyperclip"])
-        import pyperclip
-
     root = tk.Tk()
     app = ClipboardBlockerApp(root)
     root.mainloop()
